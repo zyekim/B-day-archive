@@ -14,10 +14,12 @@ export type BoardData = {
 };
 
 /** 보드 주인(name)의 태그 사진 + 좋아요 + 업로드 + 방명록을 한번에 로드 */
-export async function getBoardData(rawName: string): Promise<BoardData> {
+export async function getBoardData(
+  rawName: string,
+  supabase = createAnonClient(),
+): Promise<BoardData> {
   const name = normalizeName(rawName);
   const displayName = decodeURIComponent(rawName).trim();
-  const supabase = createAnonClient();
 
   // 0) 등록된 보드 (어드민이 생성)
   const { data: boardRow, error: boardError } = await supabase
@@ -30,55 +32,46 @@ export async function getBoardData(rawName: string): Promise<BoardData> {
   const boardName = boardStorageName(board, rawName);
   const lookupNames = boardLookupNames(board, rawName);
 
-  // 1) 태그된 사진 id
-  const { data: tags, error: tagsError } = await supabase
-    .from("photo_tags")
-    .select("photo_id")
-    .in("friend_name", lookupNames);
-  if (tagsError) throw tagsError;
+  // 사진만 태그 조회에 의존한다. 나머지는 사진 응답을 기다리지 않는다.
+  const loadPhotos = async (): Promise<Photo[]> => {
+    const { data: tags, error: tagsError } = await supabase
+      .from("photo_tags")
+      .select("photo_id")
+      .in("friend_name", lookupNames);
+    if (tagsError) throw tagsError;
 
-  const photoIds = Array.from(new Set((tags ?? []).map((t) => t.photo_id)));
+    const photoIds = Array.from(new Set((tags ?? []).map((t) => t.photo_id)));
+    if (!photoIds.length) return [];
 
-  // 2) 사진 본문
-  let photos: Photo[] = [];
-  if (photoIds.length > 0) {
     const { data, error } = await supabase
       .from("photos")
       .select("*")
       .in("id", photoIds)
       .order("taken_date", { ascending: true, nullsFirst: false });
     if (error) throw error;
-    photos = (data ?? []) as Photo[];
-  }
+    return (data ?? []) as Photo[];
+  };
 
-  // 3) 이 보드의 좋아요 (friend_name = 보드 주인)
-  const { data: likes, error: likesError } = await supabase
-    .from("board_likes")
-    .select("photo_id")
-    .in("friend_name", lookupNames);
+  const [photos, likesResult, uploadsResult, commentsResult] = await Promise.all([
+    loadPhotos(),
+    supabase.from("board_likes").select("photo_id").in("friend_name", lookupNames),
+    supabase.from("board_uploads").select("*").in("friend_name", lookupNames)
+      .order("created_at", { ascending: false }),
+    supabase.from("comments").select("*").in("friend_name", lookupNames)
+      .order("created_at", { ascending: false }),
+  ]);
+  const { data: likes, error: likesError } = likesResult;
+  const { data: uploads, error: uploadsError } = uploadsResult;
+  const { data: comments, error: commentsError } = commentsResult;
   if (likesError) throw likesError;
+  if (uploadsError) throw uploadsError;
+  if (commentsError) throw commentsError;
   const likedSet = new Set((likes ?? []).map((l) => l.photo_id));
 
   const boardPhotos: BoardPhoto[] = photos.map((p) => ({
     ...p,
     likeCount: likedSet.has(p.id) ? 1 : 0,
   }));
-
-  // 4) 친구가 올린 사진
-  const { data: uploads, error: uploadsError } = await supabase
-    .from("board_uploads")
-    .select("*")
-    .in("friend_name", lookupNames)
-    .order("created_at", { ascending: false });
-  if (uploadsError) throw uploadsError;
-
-  // 5) 방명록
-  const { data: comments, error: commentsError } = await supabase
-    .from("comments")
-    .select("*")
-    .in("friend_name", lookupNames)
-    .order("created_at", { ascending: false });
-  if (commentsError) throw commentsError;
 
   const uploadsArr = (uploads ?? []) as BoardUpload[];
   const commentsArr = (comments ?? []) as Comment[];
