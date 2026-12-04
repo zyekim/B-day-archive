@@ -60,10 +60,11 @@ export default function LikeButton({
     >
       <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
         <path
-          d="M12 21s-7.5-4.7-10-9.3C.4 8.4 2 4.8 5.4 4.8c2 0 3.3 1.2 4.1 2.5C10.3 6 11.6 4.8 13.6 4.8c3.4 0 5 3.6 3.4 6.9C19.5 16.3 12 21 12 21z"
+          d="M12 21C10 19 2 13 2 8C2 2 9 1 12 6C15 1 22 2 22 8C22 13 14 19 12 21Z"
           fill={liked ? "#E4312B" : "none"}
           stroke="#E4312B"
           strokeWidth="1.8"
+          strokeLinejoin="round"
           className={justStamped ? "motion-safe:animate-stamp" : ""}
         />
       </svg>
