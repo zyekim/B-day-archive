@@ -2,7 +2,8 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { createAnonClient } from "@/lib/supabase";
+import { addBoardNote } from "@/app/[name]/actions";
+import { useSampleBoard } from "@/lib/sample-board-context";
 
 /** 방명록 쪽지 작성 폼 (모달 안에서 사용) */
 export default function NoteForm({
@@ -13,6 +14,7 @@ export default function NoteForm({
   onSuccess?: () => void;
 }) {
   const router = useRouter();
+  const sample = useSampleBoard();
   const [author, setAuthor] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -31,23 +33,19 @@ export default function NoteForm({
     setBusy(true);
     setError("");
     try {
-      const supabase = createAnonClient();
-      const { error } = await supabase.from("comments").insert({
-        friend_name: boardName.trim().toLowerCase(),
-        author_name: author.trim(),
-        message: message.trim(),
-      });
-      if (error) {
-        setError("쪽지 남기기에 실패했어요. 잠시 후 다시 시도해주세요.");
-      } else {
-        setMessage("");
+      if (sample) {
+        sample.addNote(author.trim(), message.trim());
         setSaved(true);
-        startTransition(() => {
-          router.refresh();
-        });
+        return;
       }
+      await addBoardNote(boardName, author, message);
+      setMessage("");
+      setSaved(true);
+      startTransition(() => {
+        router.refresh();
+      });
     } catch {
-      setError("연결을 확인해주세요.");
+      setError("저장하지 못했어요. 초대 코드와 연결을 확인해주세요.");
     } finally {
       setBusy(false);
     }

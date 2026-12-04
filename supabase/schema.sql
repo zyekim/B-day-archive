@@ -1,7 +1,7 @@
 -- ============================================================
 -- 생일 추억 보드 · Supabase 스키마
 -- Supabase 대시보드 → SQL Editor에 아래 전체를 붙여넣고 실행하세요.
--- (순서대로 한 번에 실행하면 됩니다)
+-- 새 프로젝트는 이 파일 실행 후 private-boards.sql도 실행하세요.
 -- ============================================================
 
 -- 1) 테이블 --------------------------------------------------
@@ -57,16 +57,17 @@ create table if not exists boards (
   friend_name text not null unique,   -- 정규화(소문자·trim)된 이름
   display_name text not null,         -- 표시용 원본 이름
   welcome_message text,               -- 보드별 환영 쪽지 (null이면 기본 문구)
+  invite_code text not null default replace(gen_random_uuid()::text, '-', ''),
   created_at timestamptz default now()
 );
 create index if not exists idx_boards_name on boards (lower(friend_name));
 
 -- 2) Storage 버킷 -------------------------------------------
 insert into storage.buckets (id, name, public)
-values ('photos', 'photos', true)
+values ('photos', 'photos', false)
 on conflict (id) do nothing;
 
--- 3) RLS: anon 읽기/쓰기 허용, delete/update는 차단 ----------
+-- 3) RLS: 데이터 접근은 권한 확인을 거친 서버에서만 허용 ----
 alter table photos enable row level security;
 alter table photo_tags enable row level security;
 alter table board_likes enable row level security;
@@ -74,32 +75,5 @@ alter table board_uploads enable row level security;
 alter table comments enable row level security;
 alter table boards enable row level security;
 
-create policy "read photos" on photos for select using (true);
--- boards: anon 읽기만. 생성/삭제는 service_role(어드민 서버 액션)로만.
-create policy "read boards" on boards for select using (true);
-create policy "read photo_tags" on photo_tags for select using (true);
-create policy "read board_likes" on board_likes for select using (true);
-create policy "read board_uploads" on board_uploads for select using (true);
-create policy "read comments" on comments for select using (true);
-
-create policy "insert likes" on board_likes for insert with check (true);
-create policy "insert uploads" on board_uploads for insert with check (true);
-create policy "insert comments" on comments for insert with check (true);
-
--- photos / photo_tags 쓰기는 service_role(어드민 서버 액션)로만.
--- service_role은 RLS를 우회하므로 별도 정책이 필요 없습니다.
-
--- 4) Storage RLS: 친구 업로드(anon)는 uploads/ 폴더에만 -------
--- 공개 읽기 (public 버킷이라도 정책을 명시)
-create policy "public read photos bucket"
-on storage.objects for select
-using (bucket_id = 'photos');
-
--- anon 업로드는 uploads/ 하위로만 허용
-create policy "anon upload to uploads folder"
-on storage.objects for insert
-to anon
-with check (
-  bucket_id = 'photos'
-  and (storage.foldername(name))[1] = 'uploads'
-);
+-- 허용 정책 없음: anon/authenticated 접근 차단. service_role만 RLS 우회.
+-- 기존 프로젝트의 공개 정책·권한 회수는 private-boards.sql에서 처리한다.

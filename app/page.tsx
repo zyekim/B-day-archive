@@ -2,6 +2,7 @@
 
 import {useState, useTransition} from "react";
 import {useRouter} from "next/navigation";
+import Link from "next/link";
 import Patch from "@/components/deco/Patch";
 
 export default function EntryPage() {
@@ -69,6 +70,10 @@ export default function EntryPage() {
           놀러 오셨나요?
         </h1>
 
+        <Link href="/sample" className="mb-6 block rounded-sm bg-album-navy px-5 py-4 font-pixel text-[12px] text-white shadow-polaroid hover:brightness-110 focus-visible:ring-2 focus-visible:ring-stamp-orange">
+          샘플 보드 둘러보기 →
+        </Link>
+        <p className="mb-3 text-sm text-ink/70">초대받으셨나요? 친구 이름으로 보드를 열어보세요.</p>
         <form
           onSubmit={go}
           className="mx-auto w-full max-w-sm bg-polaroid p-5 shadow-polaroid"

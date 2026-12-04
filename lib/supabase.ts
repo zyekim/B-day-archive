@@ -4,8 +4,7 @@ const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
 /**
- * anon 클라이언트 — 읽기 + anon 허용된 insert(좋아요/방명록/업로드)에 사용.
- * 브라우저/서버 양쪽에서 안전 (RLS로 보호됨).
+ * 공개 클라이언트. 개인 보드 데이터 접근 권한은 부여하지 않는다.
  */
 export function createAnonClient() {
   if (!url || !anonKey) {
@@ -24,10 +23,10 @@ export function createAnonClient() {
 }
 
 /**
- * service_role 클라이언트 — 서버 전용(어드민 서버 액션). 절대 클라이언트로 노출 금지.
- * RLS를 우회하므로 photos/photo_tags 쓰기·삭제에만 사용.
+ * 서버 전용. 호출 전 관리자 또는 보드 초대 권한을 확인해야 한다.
  */
 export function createServiceClient() {
+  if (typeof window !== "undefined") throw new Error("Server-only Supabase client");
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !serviceKey) {
     throw new Error(
@@ -36,6 +35,8 @@ export function createServiceClient() {
   }
   return createClient(url, serviceKey, {
     auth: { persistSession: false },
+    global: { fetch: (input: RequestInfo | URL, init?: RequestInit) =>
+      fetch(input, { ...init, cache: "no-store" }) },
   });
 }
 

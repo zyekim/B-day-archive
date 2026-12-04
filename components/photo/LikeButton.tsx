@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { createAnonClient } from "@/lib/supabase";
+import { addBoardLike } from "@/app/[name]/actions";
+import { useSampleBoard } from "@/lib/sample-board-context";
 
 /**
  * 하트 스티커 좋아요. 보드당 사진 1회(도장). unique(friend_name, photo_id)로 중복 방지.
@@ -19,33 +20,37 @@ export default function LikeButton({
   initialLiked?: boolean;
 }) {
   const [liked, setLiked] = useState(initialLiked);
+  const sample = useSampleBoard();
   const [count, setCount] = useState(initialCount);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
   const [justStamped, setJustStamped] = useState(false);
 
   async function like() {
     if (liked || busy) return;
     setBusy(true);
+    setError("");
     try {
-      const supabase = createAnonClient();
-      const { error } = await supabase
-        .from("board_likes")
-        .upsert(
-          { friend_name: boardName.trim().toLowerCase(), photo_id: photoId },
-          { onConflict: "friend_name,photo_id", ignoreDuplicates: true }
-        );
-      if (!error) {
+      if (sample) {
+        sample.like(photoId);
         setLiked(true);
-        setCount((c) => c + 1);
+        setCount(1);
         setJustStamped(true);
+        return;
       }
+      await addBoardLike(boardName, photoId);
+      setLiked(true);
+      setCount((c) => c + 1);
+      setJustStamped(true);
+    } catch {
+      setError("저장 실패: 초대 코드와 연결을 확인해주세요.");
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <button
+    <><button
       type="button"
       onClick={like}
       disabled={liked || busy}
@@ -67,6 +72,6 @@ export default function LikeButton({
           {count}
         </span>
       )}
-    </button>
+    </button>{error && <span role="alert" className="absolute right-0 top-full z-20 w-40 bg-polaroid p-2 text-xs text-[#c0392b]">{error}</span>}</>
   );
 }

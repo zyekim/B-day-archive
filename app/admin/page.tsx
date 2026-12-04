@@ -1,4 +1,5 @@
-import { supabaseConfigured, createAnonClient, createServiceClient } from "@/lib/supabase";
+import { supabaseConfigured, createServiceClient } from "@/lib/supabase";
+import { signedPhotos } from "@/lib/private-photos";
 import SetupNotice from "@/components/SetupNotice";
 import SubmitButton from "@/components/SubmitButton";
 import Link from "next/link";
@@ -51,22 +52,22 @@ export default async function AdminPage({
     .from("photos")
     .select("*")
     .order("created_at", { ascending: false });
-  const photos = (photosData ?? []) as Photo[];
+  const photos = await signedPhotos((photosData ?? []) as Photo[], supabase);
 
   const { data: tagsData } = await supabase.from("photo_tags").select("*");
   const tags = (tagsData ?? []) as PhotoTag[];
 
-  const { data: boardsData, error: boardsError } = await createAnonClient()
+  const { data: boardsData, error: boardsError } = await supabase
     .from("boards")
     .select("*")
     .order("created_at", { ascending: true });
-  const boards = (boardsData ?? []) as Board[];
+  const boards = (boardsData ?? []) as (Board & { invite_code?: string })[];
 
   const { data: uploadsData } = await supabase
     .from("board_uploads")
     .select("*")
     .order("created_at", { ascending: false });
-  const friendUploads = (uploadsData ?? []) as BoardUpload[];
+  const friendUploads = await signedPhotos((uploadsData ?? []) as BoardUpload[], supabase);
 
   const { data: commentsData } = await supabase
     .from("comments")
@@ -213,6 +214,9 @@ export default async function AdminPage({
                   </form>
                 </div>
                 <p className="truncate text-xs text-ink/60">{b.welcome_message || "기본 환영 문구"}</p>
+                <label className="mt-2 grid gap-1 text-xs text-ink">친구에게 전달할 초대 코드
+                  <input readOnly value={b.invite_code ?? "DB 권한 설정을 먼저 적용해주세요"} className="w-full rounded-sm border border-paper-line bg-white px-2 py-1 font-mono" />
+                </label>
                 <details className="mt-2 text-sm text-ink">
                   <summary className="cursor-pointer text-album-navy underline">수정</summary>
                   <form action={updateBoard} className="mt-2 grid gap-2">

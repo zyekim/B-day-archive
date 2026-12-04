@@ -1,4 +1,4 @@
-import { createAnonClient } from "./supabase";
+import { createServiceClient } from "./supabase";
 import { boardLookupNames, boardStorageName, normalizeName } from "./board-name";
 import type { Photo, BoardUpload, Comment, BoardPhoto, Board } from "./types";
 
@@ -16,16 +16,17 @@ export type BoardData = {
 /** 보드 주인(name)의 태그 사진 + 좋아요 + 업로드 + 방명록을 한번에 로드 */
 export async function getBoardData(
   rawName: string,
-  supabase = createAnonClient(),
+  supabase = createServiceClient(),
+  authorizedBoard?: Board,
 ): Promise<BoardData> {
   const name = normalizeName(rawName);
   const displayName = decodeURIComponent(rawName).trim();
 
   // 0) 등록된 보드 (어드민이 생성)
-  const { data: boardRow, error: boardError } = await supabase
+  const { data: boardRow, error: boardError } = authorizedBoard ? { data: authorizedBoard, error: null } : await supabase
     .from("boards")
-    .select("*")
-    .ilike("friend_name", name)
+    .select("id,friend_name,display_name,welcome_message,created_at")
+    .eq("friend_name", name)
     .maybeSingle();
   if (boardError) throw boardError;
   const board = (boardRow ?? null) as Board | null;

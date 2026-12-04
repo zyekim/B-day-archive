@@ -247,11 +247,13 @@ export async function createBoard(formData: FormData) {
   const rawName = String(formData.get("friend_name") ?? "").trim();
   const welcome = String(formData.get("welcome_message") ?? "").trim() || null;
   if (!rawName) redirect("/admin?error=noname");
+  if (rawName.length > 30 || ["sample", "admin"].includes(rawName.toLowerCase())) redirect("/admin?error=board");
   const supabase = createServiceClient();
   const { error } = await supabase.from("boards").insert({
     friend_name: rawName.toLowerCase(),
     display_name: rawName,
     welcome_message: welcome,
+    invite_code: randomBytes(16).toString("hex"),
   });
   revalidatePath("/admin");
   if (error) {

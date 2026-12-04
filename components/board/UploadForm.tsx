@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { createAnonClient } from "@/lib/supabase";
+import { addBoardPhoto } from "@/app/[name]/actions";
+import { useSampleBoard } from "@/lib/sample-board-context";
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const OK_TYPES = ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"];
@@ -19,6 +20,7 @@ export default function UploadForm({
   onSuccess?: () => void;
 }) {
   const router = useRouter();
+  const sample = useSampleBoard();
   const fileRef = useRef<HTMLInputElement>(null);
   const [caption, setCaption] = useState("");
   const [busy, setBusy] = useState(false);
@@ -46,26 +48,15 @@ export default function UploadForm({
     setBusy(true);
     setMsg("");
     try {
-      const supabase = createAnonClient();
-      const ext = file.name.split(".").pop() || "jpg";
-      const path = `uploads/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-      const { error: upErr } = await supabase.storage
-        .from("photos")
-        .upload(path, file, { cacheControl: "3600", upsert: false });
-      if (upErr) {
-        setMsg("업로드 실패: 저장소 권한을 확인해주세요.");
+      if (sample) {
+        sample.addPhoto(file, caption.trim());
+        setSaved(true);
         return;
       }
-      const { data: pub } = supabase.storage.from("photos").getPublicUrl(path);
-      const { error: insErr } = await supabase.from("board_uploads").insert({
-        friend_name: boardName.trim().toLowerCase(),
-        image_url: pub.publicUrl,
-        caption: caption.trim() || null,
-      });
-      if (insErr) {
-        setMsg("사진 정보 저장에 실패했어요.");
-        return;
-      }
+      const formData = new FormData();
+      formData.set("file", file);
+      formData.set("caption", caption);
+      await addBoardPhoto(boardName, formData);
       setCaption("");
       if (fileRef.current) fileRef.current.value = "";
       setMsg("붙였어요! 🎉");
@@ -74,7 +65,7 @@ export default function UploadForm({
         router.refresh();
       });
     } catch {
-      setMsg("Supabase 연결을 확인해주세요.");
+      setMsg("업로드하지 못했어요. 초대 코드와 연결을 확인해주세요.");
     } finally {
       setBusy(false);
     }
